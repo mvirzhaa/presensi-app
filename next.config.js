@@ -4,6 +4,9 @@ const nextConfig = {
   // Contoh: https://u-talent.uika-bogor.ac.id/presensi
   basePath: '/presensi',
   assetPrefix: '/presensi/',
+  experimental: {
+    serverComponentsExternalPackages: ['sharp'],
+  },
   eslint: {
     ignoreDuringBuilds: true,
   },

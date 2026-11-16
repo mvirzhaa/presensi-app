@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import EventDetailFields, { EMPTY_DETAIL, detailPayload } from '@/components/EventDetailFields';
 import { useRouter } from 'next/navigation';
 import { useLanguage } from '@/components/LanguageProvider';
 import AdminHeaderBar from '@/components/AdminHeaderBar';
@@ -29,6 +30,7 @@ export default function AdminPage() {
     target_latitude: '',
     target_longitude: '',
     radius_meters: 50,
+    ...EMPTY_DETAIL,
   });
 
   useEffect(() => {
@@ -69,7 +71,7 @@ export default function AdminPage() {
       const res = await fetch(apiUrl('/api/events'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, ...detailPayload(form) }),
       });
       if (res.status === 401) {
         router.push('/admin/login');
@@ -91,6 +93,7 @@ export default function AdminPage() {
         target_latitude: '',
         target_longitude: '',
         radius_meters: 50,
+        ...EMPTY_DETAIL,
       });
       await loadEvents();
     } catch {
@@ -164,6 +167,8 @@ export default function AdminPage() {
                 className="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
+
+            <EventDetailFields form={form} onChange={handleChange} />
 
             <div className="sm:col-span-2 flex items-start gap-2.5 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5">
               <input

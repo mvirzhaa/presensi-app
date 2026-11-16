@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import { getPool } from '@/lib/db';
-import { getSessionFromRequest } from '@/lib/auth';
+import { getSessionFromRequest } from '@/lib/session';
+import { canView } from '@/lib/eventAccess';
 
 // GET /api/events/:publicId/qrcode -> gambar PNG QR Code berisi link ke
 // halaman presensi publik /presensi/:publicId.
@@ -17,10 +18,11 @@ export async function GET(request, { params }) {
     const { id } = params;
 
     const pool = getPool();
-    const [rows] = await pool.query('SELECT id FROM events WHERE public_id = ?', [id]);
+    const [rows] = await pool.query('SELECT id, user_id FROM events WHERE public_id = ?', [id]);
     if (rows.length === 0) {
       return new Response('Event tidak ditemukan', { status: 404 });
     }
+    if (!(await canView(session, rows[0]))) return new Response('Forbidden', { status: 403 });
 
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
     const url = `${baseUrl}/presensi/${id}`;

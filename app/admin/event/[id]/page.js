@@ -10,6 +10,8 @@ import LocationSettingCard from '@/components/event-detail/LocationSettingCard';
 import NotulensiCard from '@/components/event-detail/NotulensiCard';
 import DocumentsCard from '@/components/event-detail/DocumentsCard';
 import PhotosGalleryCard from '@/components/event-detail/PhotosGalleryCard';
+import PosterCard from '@/components/event-detail/PosterCard';
+import InvitesCard from '@/components/event-detail/InvitesCard';
 import ParticipantsTable from '@/components/event-detail/ParticipantsTable';
 import EditEventModal from '@/components/EditEventModal';
 import { apiUrl } from '@/lib/api';
@@ -293,6 +295,10 @@ export default function EventDetailPage() {
           onEditEvent={() => setIsEditModalOpen(true)}
           onDeleteEvent={handleDeleteEvent}
         />
+
+        {/* 1b. Undangan (email + push UCL Mobile) & Poster */}
+        <InvitesCard id={id} canEdit={canEdit} />
+        <PosterCard event={event} id={id} canEdit={canEdit} />
 
         {/* 2. Pengaturan Lokasi & Geofencing */}
         <LocationSettingCard

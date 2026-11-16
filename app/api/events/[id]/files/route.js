@@ -1,5 +1,5 @@
 import { getPool } from '@/lib/db';
-import { getSessionFromRequest } from '@/lib/auth';
+import { getSessionFromRequest } from '@/lib/session';
 import { getUploadDir, generateSafeFileName, deletePhysicalFile } from '@/lib/storage';
 import {
   successResponse,
@@ -9,17 +9,21 @@ import {
   notFoundResponse,
   serverErrorResponse,
 } from '@/lib/apiResponse';
+import { canView } from '@/lib/eventAccess';
 import fs from 'fs';
 import path from 'path';
 
 // GET /api/events/:publicId/files -> Daftar dokumen dan foto kegiatan
 export async function GET(request, { params }) {
+  const session = await getSessionFromRequest(request);
+  if (!session) return unauthorizedResponse();
   try {
     const { id } = params;
     const pool = getPool();
 
-    const [events] = await pool.query('SELECT id FROM events WHERE public_id = ?', [id]);
+    const [events] = await pool.query('SELECT id, user_id FROM events WHERE public_id = ?', [id]);
     if (events.length === 0) return notFoundResponse('Event tidak ditemukan');
+    if (!(await canView(session, events[0]))) return forbiddenResponse();
 
     const [files] = await pool.query(
       `SELECT id, file_type, original_name, file_name, file_path, file_size, mime_type, created_at

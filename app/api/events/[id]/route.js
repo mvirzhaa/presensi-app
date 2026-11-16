@@ -1,14 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
-import { getSessionFromRequest } from '@/lib/auth';
+import { getSessionFromRequest } from '@/lib/session';
 import { deleteEventUploadDir } from '@/lib/storage';
+import { EVENT_COLUMNS, DETAIL_FIELDS, publicView } from '@/lib/eventFields';
+import { canView, canEdit as canEditEvent } from '@/lib/eventAccess';
 
-const PUBLIC_FIELDS = `
-  e.public_id, e.user_id, e.nama_event, e.tanggal_event, e.waktu_event, e.lokasi_event, e.pic_event,
-  e.require_location, e.fix_location, e.target_latitude, e.target_longitude, e.radius_meters,
-  e.notulensi, e.created_at,
-  u.nama AS creator_nama, u.username AS creator_username
-`;
+const PUBLIC_FIELDS = EVENT_COLUMNS;
 
 // GET /api/events/:publicId -> detail satu event
 export async function GET(request, { params }) {
@@ -32,23 +29,16 @@ export async function GET(request, { params }) {
 
     const session = await getSessionFromRequest(request);
     const event = rows[0];
-    const canEdit = session
-      ? session.role === 'superadmin' || (event.user_id != null && event.user_id === session.id)
-      : false;
+    const [[idRow]] = await pool.query('SELECT id FROM events WHERE public_id = ?', [id]);
+    const canEdit = canEditEvent(session, event);
+    const canSee = session ? await canView(session, { id: idRow.id, user_id: event.user_id }) : false;
 
+    // Publik (halaman presensi lewat QR) hanya melihat info publik; notulensi, pembuat, dsb. butuh akses.
     return NextResponse.json({
       success: true,
-      data: {
-        ...event,
-        can_edit: canEdit,
-      },
+      data: canSee ? { ...event, can_edit: canEdit } : { ...publicView(event), can_edit: false },
       currentUser: session
-        ? {
-            id: session.id,
-            username: session.username,
-            nama: session.nama,
-            role: session.role,
-          }
+        ? { id: session.id, username: session.username, nama: session.nama, role: session.role }
         : null,
     });
   } catch (err) {
@@ -149,6 +139,13 @@ export async function PATCH(request, { params }) {
       fields.push('notulensi = ?');
       values.push(body.notulensi.trim() ? body.notulensi.trim() : null);
     }
+
+    Object.entries(DETAIL_FIELDS).forEach(([k, clean]) => {
+      if (k in body) {
+        fields.push(`${k} = ?`);
+        values.push(clean(body[k]));
+      }
+    });
 
     if (fields.length === 0) {
       return NextResponse.json(

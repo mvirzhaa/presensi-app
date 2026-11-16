@@ -1,5 +1,6 @@
 'use client';
 
+import { apiUrl } from '@/lib/api';
 import { useState } from 'react';
 import { calculateDistance, formatDistance } from '@/lib/geo';
 import EditParticipantModal from './EditParticipantModal';
@@ -96,6 +97,17 @@ export default function ParticipantsTable({
                     {canEdit && (
                       <td className="py-2.5 pr-3 text-center whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5 justify-center">
+                          {Number(p.status_absen ?? 1) === 1 && (
+                            <a
+                              href={apiUrl(`/api/events/${event.public_id}/certificate?participantId=${p.id}`)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2 py-1 bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-200 rounded-md text-xs font-medium transition"
+                              title="Sertifikat kehadiran"
+                            >
+                              🎓
+                            </a>
+                          )}
                           <button
                             type="button"
                             onClick={() => setEditingParticipant(p)}

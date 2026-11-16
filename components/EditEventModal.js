@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import LocationPicker from '@/components/LocationPicker';
 import { formatDateForInput, formatTimeForInput } from '@/lib/formatters';
 import { apiUrl } from '@/lib/api';
+import EventDetailFields, { EMPTY_DETAIL, detailFromEvent, detailPayload } from '@/components/EventDetailFields';
 
 export default function EditEventModal({
   isOpen,
@@ -28,6 +29,7 @@ export default function EditEventModal({
     target_longitude: '',
     radius_meters: 50,
     user_id: '',
+    ...EMPTY_DETAIL,
   });
 
   const [users, setUsers] = useState([]);
@@ -49,6 +51,7 @@ export default function EditEventModal({
         target_longitude: event.target_longitude != null ? String(event.target_longitude) : '',
         radius_meters: event.radius_meters || 50,
         user_id: event.user_id ? String(event.user_id) : '',
+        ...detailFromEvent(event),
       });
       setError('');
     }
@@ -95,6 +98,7 @@ export default function EditEventModal({
         target_latitude: form.target_latitude || null,
         target_longitude: form.target_longitude || null,
         radius_meters: Number(form.radius_meters) || 50,
+        ...detailPayload(form),
       };
 
       if (isSuperAdmin) {
@@ -220,6 +224,8 @@ export default function EditEventModal({
                 className="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
+
+            <EventDetailFields form={form} onChange={handleChange} />
 
             {/* Operator Assignment (Hanya Super Admin) */}
             {isSuperAdmin && (

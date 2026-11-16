@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db';
-import { getSessionFromRequest } from '@/lib/auth';
+import { getSessionFromRequest } from '@/lib/session';
 import { buildAttendancePdf } from '@/lib/exportPdf';
+import { canView } from '@/lib/eventAccess';
 
 // GET /api/events/:publicId/export -> PDF daftar hadir peserta (KHUSUS ADMIN, wajib login),
 // termasuk gambar tanda tangan tiap peserta. Param [id] adalah PUBLIC_ID acak.
@@ -20,6 +21,9 @@ export async function GET(request, { params }) {
       return NextResponse.json({ success: false, message: 'Event tidak ditemukan' }, { status: 404 });
     }
     const event = eventRows[0];
+    if (!(await canView(session, event))) {
+      return NextResponse.json({ success: false, message: 'Forbidden: Anda tidak memiliki akses ke event ini' }, { status: 403 });
+    }
 
     const [participants] = await pool.query(
       'SELECT * FROM participants WHERE event_id = ? ORDER BY presensi_at ASC',

@@ -21,6 +21,7 @@ export default function PresensiPage() {
   const [locStatus, setLocStatus] = useState('idle');
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [certUrl, setCertUrl] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -127,6 +128,9 @@ export default function PresensiPage() {
         setError(json.message || t.errorGeneric);
         return;
       }
+      if (json.data?.id && json.data?.certificate_token) {
+        setCertUrl(apiUrl(`/api/events/${id}/certificate?participantId=${json.data.id}&token=${encodeURIComponent(json.data.certificate_token)}`));
+      }
       setSuccess(true);
     } catch {
       setError(t.errorGeneric);
@@ -164,6 +168,16 @@ export default function PresensiPage() {
           <p className="text-sm text-slate-500">
             {t.successText.replace('{event}', event.nama_event)}
           </p>
+          {certUrl && (
+            <a
+              href={certUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block mt-4 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium"
+            >
+              Unduh sertifikat kehadiran
+            </a>
+          )}
         </div>
       </main>
     );

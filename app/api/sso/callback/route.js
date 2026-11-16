@@ -104,16 +104,10 @@ function isDesignatedSuperadmin(email, username) {
     return true;
   }
 
-  // 2. Cek apakah username default lokal dari .env (misal 'admin')
-  const defaultAdminUser = (process.env.ADMIN_USERNAME || 'admin').toLowerCase().trim();
-  if (cleanUsername === defaultAdminUser) {
-    return true;
-  }
-
   return false;
 }
 
-async function handleSsoValidation(token, roleId, appModuleId, directEportalUser = null) {
+async function handleSsoValidation(token, roleId, appModuleId) {
   if (!token || !roleId || !appModuleId) {
     return NextResponse.json(
       { status: 400, success: false, message: 'Parameter SSO tidak lengkap (token, role_id, appModule_id dibutuhkan).' },
@@ -121,13 +115,20 @@ async function handleSsoValidation(token, roleId, appModuleId, directEportalUser
     );
   }
 
-  let eportalUser = directEportalUser;
+  let eportalUser = null;
 
-  // 1. Jika belum ada eportalUser dari client fallback, lakukan verifikasi via server
-  if (!eportalUser) {
+  // 1. Identitas SELALU diverifikasi server-ke-server ke E-Portal. Data pengguna kiriman browser
+  //    (dulu: body.eportalUser) tidak pernah dipercaya -- itu membuka login palsu sebagai siapa pun.
+  {
     const introspectUrl = getIntrospectUrl();
-    const clientId = (process.env.SSO_CLIENT_ID || 'a4ac8237-41ff-4a6e-8fc3-c365115455c3').trim();
-    const clientSecret = (process.env.SSO_CLIENT_SECRET || 'oPVaTLrsUMD9Nl6YtEaw87ON0P8dcv2oOxICC29X7KEsld0kVnuV3YsN3WAapcGB').trim();
+    const clientId = (process.env.SSO_CLIENT_ID || '').trim();
+    const clientSecret = (process.env.SSO_CLIENT_SECRET || '').trim();
+    if (!clientId || !clientSecret) {
+      return NextResponse.json(
+        { status: 500, success: false, message: 'SSO belum dikonfigurasi di server (SSO_CLIENT_ID / SSO_CLIENT_SECRET).' },
+        { status: 500 }
+      );
+    }
 
     let ssoRes;
     try {
@@ -194,7 +195,13 @@ async function handleSsoValidation(token, roleId, appModuleId, directEportalUser
   }
 
   const email = (eportalUser.email || '').trim().toLowerCase();
-  const username = extractUsername(eportalUser, email);
+  if (!email) {
+    return NextResponse.json(
+      { status: 403, success: false, message: 'Akun E-Portal tidak memiliki email; tidak dapat dipetakan ke akun Presensi.' },
+      { status: 403 }
+    );
+  }
+  let username = extractUsername(eportalUser, email);
   const nama = extractRealName(eportalUser);
 
   // 1b. Logika Penentuan Super Admin:
@@ -213,11 +220,11 @@ async function handleSsoValidation(token, roleId, appModuleId, directEportalUser
   try {
     // Cari user berdasarkan email jika ada, atau username
     const [existingUsers] = await pool.query(
-      `SELECT id, username, email, nama, role, is_active 
-       FROM users 
-       WHERE (? != '' AND email = ?) OR username = ? 
+      `SELECT id, username, email, nama, role, is_active
+       FROM users
+       WHERE ? <> '' AND email = ?
        LIMIT 1`,
-      [email, email, username]
+      [email, email]
     );
 
     if (existingUsers.length > 0) {
@@ -248,7 +255,9 @@ async function handleSsoValidation(token, roleId, appModuleId, directEportalUser
         role: resolvedRole,
       };
     } else {
-      // Auto-provision user baru dari E-Portal
+      // Auto-provision user baru dari E-Portal (username tidak boleh menimpa/menyamai akun lokal lain)
+      const [taken] = await pool.query('SELECT id FROM users WHERE username = ? LIMIT 1', [username]);
+      if (taken.length) username = `${username}_${crypto.randomBytes(3).toString('hex')}`;
       const randomPassword = crypto.randomUUID();
       const pwdHash = hashPassword(randomPassword);
 
@@ -318,9 +327,7 @@ export async function POST(request) {
     const token = body.token || searchParams.get('token');
     const roleId = body.role_id || searchParams.get('role_id');
     const appModuleId = body.appModule_id || searchParams.get('appModule_id');
-    const directUser = body.eportalUser || null;
-
-    return handleSsoValidation(token, roleId, appModuleId, directUser);
+    return handleSsoValidation(token, roleId, appModuleId);
   } catch (err) {
     return NextResponse.json(
       { status: 500, success: false, message: 'Internal Server Error: ' + err.message },
