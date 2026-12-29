@@ -5,7 +5,9 @@ const nextConfig = {
   basePath: '/presensi',
   assetPrefix: '/presensi/',
   experimental: {
-    serverComponentsExternalPackages: ['sharp'],
+    serverComponentsExternalPackages: ['sharp', 'nodemailer'],
+    // menyalakan instrumentation.js (pekerja pengingat email)
+    instrumentationHook: true,
   },
   eslint: {
     ignoreDuringBuilds: true,

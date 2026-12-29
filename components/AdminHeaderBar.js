@@ -7,6 +7,7 @@ import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { useLanguage } from '@/components/LanguageProvider';
 import ProfileModal from '@/components/profile/ProfileModal';
 import { apiUrl } from '@/lib/api';
+import ReminderNotifier from '@/components/ReminderNotifier';
 
 export default function AdminHeaderBar() {
   const router = useRouter();
@@ -42,8 +43,9 @@ export default function AdminHeaderBar() {
     }
   }
 
-  const isEventsActive = pathname === '/admin' || pathname.startsWith('/admin/event');
+  const isEventsActive = pathname === '/admin' || pathname.startsWith('/admin/event/');
   const isUsersActive = pathname.startsWith('/admin/users');
+  const isCalendarActive = pathname.startsWith('/admin/calendar');
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-sm mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -57,6 +59,17 @@ export default function AdminHeaderBar() {
           }`}
         >
           📋 {t.eventsList}
+        </Link>
+
+        <Link
+          href="/admin/calendar"
+          className={`text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg transition ${
+            isCalendarActive
+              ? 'bg-indigo-50 text-indigo-700 font-semibold'
+              : 'text-slate-600 hover:text-indigo-600 hover:bg-slate-50'
+          }`}
+        >
+          📅 {t.calendar || 'Kalender'}
         </Link>
 
         {user?.role === 'superadmin' && (
@@ -99,6 +112,8 @@ export default function AdminHeaderBar() {
             </span>
           </button>
         )}
+
+        <ReminderNotifier />
 
         <LanguageSwitcher />
 

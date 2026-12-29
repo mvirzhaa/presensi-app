@@ -4,6 +4,10 @@ import { getSessionFromRequest } from '@/lib/session';
 import { deleteEventUploadDir } from '@/lib/storage';
 import { EVENT_COLUMNS, DETAIL_FIELDS, publicView } from '@/lib/eventFields';
 import { canView, canEdit as canEditEvent } from '@/lib/eventAccess';
+import { emailInvites, emailableInvites, loadFullEvent } from '@/lib/inviteMail';
+
+// Kolom yang mengubah "jadwal" di kalender peserta -> naikkan SEQUENCE iCalendar & boleh kirim pembaruan
+const SCHEDULE_FIELDS = ['nama_event', 'tanggal_event', 'waktu_event', 'waktu_end', 'lokasi_event', 'mode_event', 'link_online'];
 
 const PUBLIC_FIELDS = EVENT_COLUMNS;
 
@@ -62,7 +66,7 @@ export async function PATCH(request, { params }) {
     const pool = getPool();
 
     // Cek keberadaan dan kepemilikan event
-    const [existing] = await pool.query('SELECT id, user_id FROM events WHERE public_id = ?', [id]);
+    const [existing] = await pool.query('SELECT * FROM events WHERE public_id = ?', [id]);
     if (existing.length === 0) {
       return NextResponse.json({ success: false, message: 'Event tidak ditemukan' }, { status: 404 });
     }
@@ -157,6 +161,20 @@ export async function PATCH(request, { params }) {
     values.push(id);
     await pool.query(`UPDATE events SET ${fields.join(', ')} WHERE public_id = ?`, values);
 
+    // Jadwal berubah? naikkan SEQUENCE agar kalender peserta memperbarui acara yang sama
+    const [[after]] = await pool.query('SELECT * FROM events WHERE public_id = ?', [id]);
+    const norm = (v) => (v === null || v === undefined ? '' : String(v));
+    const scheduleChanged = SCHEDULE_FIELDS.some((k) => norm(event[k]) !== norm(after[k]));
+    let notifyResult = null;
+    if (scheduleChanged) {
+      await pool.query('UPDATE events SET ics_sequence = ics_sequence + 1 WHERE id = ?', [event.id]);
+      if (body.notify_invitees === true) {
+        const full = await loadFullEvent(pool, 'e.id = ?', event.id);
+        const invites = await emailableInvites(pool, event.id, { excludeDeclined: true });
+        notifyResult = await emailInvites(full, invites, { mode: 'update', actorName: session.nama });
+      }
+    }
+
     const [rows] = await pool.query(
       `SELECT ${PUBLIC_FIELDS} 
        FROM events e
@@ -171,6 +189,8 @@ export async function PATCH(request, { params }) {
         ...rows[0],
         can_edit: true,
       },
+      scheduleChanged,
+      notify: notifyResult,
     });
   } catch (err) {
     console.error(err);
@@ -208,11 +228,22 @@ export async function DELETE(request, { params }) {
       );
     }
 
+    // Opsional: kirim email pembatalan (METHOD:CANCEL) ke undangan -> ?notify=1
+    let notifyResult = null;
+    if (new URL(request.url).searchParams.get('notify') === '1') {
+      const full = await loadFullEvent(pool, 'e.id = ?', event.id);
+      const invites = await emailableInvites(pool, event.id, { excludeDeclined: true });
+      notifyResult = await emailInvites({ ...full, ics_sequence: Number(full.ics_sequence || 0) + 1 }, invites, {
+        mode: 'cancel',
+        actorName: session.nama,
+      });
+    }
+
     // Hapus file fisik di disk jika ada
     deleteEventUploadDir(event.id);
 
     await pool.query('DELETE FROM events WHERE public_id = ?', [id]);
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, notify: notifyResult });
   } catch (err) {
     console.error(err);
     return NextResponse.json(

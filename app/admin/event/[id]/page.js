@@ -12,6 +12,7 @@ import DocumentsCard from '@/components/event-detail/DocumentsCard';
 import PhotosGalleryCard from '@/components/event-detail/PhotosGalleryCard';
 import PosterCard from '@/components/event-detail/PosterCard';
 import InvitesCard from '@/components/event-detail/InvitesCard';
+import RemindersCard from '@/components/event-detail/RemindersCard';
 import ParticipantsTable from '@/components/event-detail/ParticipantsTable';
 import EditEventModal from '@/components/EditEventModal';
 import { apiUrl } from '@/lib/api';
@@ -144,7 +145,8 @@ export default function EventDetailPage() {
     if (!confirm(confirmMsg)) return;
 
     try {
-      const res = await fetch(apiUrl(`/api/events/${id}`), {
+      const notify = confirm('Kirim email pembatalan ke tamu undangan? (OK = kirim, Batal = hapus tanpa email)');
+      const res = await fetch(apiUrl(`/api/events/${id}${notify ? '?notify=1' : ''}`), {
         method: 'DELETE',
       });
       const json = await res.json();
@@ -280,9 +282,14 @@ export default function EventDetailPage() {
       <div className="max-w-5xl mx-auto space-y-6">
         <AdminHeaderBar />
 
-        <Link href="/admin" className="text-sm text-indigo-600 hover:underline inline-block">
-          &larr; {dict.adminDetail.back}
-        </Link>
+        <div className="flex gap-4">
+          <Link href="/admin" className="text-sm text-indigo-600 hover:underline inline-block">
+            &larr; {dict.adminDetail.back}
+          </Link>
+          <Link href="/admin/calendar" className="text-sm text-indigo-600 hover:underline inline-block">
+            📅 {lang === 'en' ? 'Calendar' : 'Kalender'}
+          </Link>
+        </div>
 
         {/* 1. Info Event & QR Code */}
         <EventInfoCard
@@ -298,6 +305,7 @@ export default function EventDetailPage() {
 
         {/* 1b. Undangan (email + push UCL Mobile) & Poster */}
         <InvitesCard id={id} canEdit={canEdit} />
+        <RemindersCard id={id} event={event} canEdit={canEdit} lang={lang} />
         <PosterCard event={event} id={id} canEdit={canEdit} />
 
         {/* 2. Pengaturan Lokasi & Geofencing */}

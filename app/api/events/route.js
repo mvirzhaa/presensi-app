@@ -4,6 +4,7 @@ import { getSessionFromRequest } from '@/lib/session';
 import { generatePublicId } from '@/lib/id';
 import { EVENT_COLUMNS, DETAIL_FIELDS } from '@/lib/eventFields';
 import { visibleWhere, canEdit } from '@/lib/eventAccess';
+import { defaultReminders } from '@/lib/eventTime';
 
 // GET /api/events -> daftar event yang boleh dilihat (milik sendiri + yang mengundang dirinya;
 // superadmin: semua). Query opsional: q (cari nama/lokasi/narsum), from, to (tanggal), start, length.
@@ -107,7 +108,17 @@ export async function POST(request) {
 
     const pool = getPool();
     await ensureSchema(pool);
-    await pool.query(`INSERT INTO events (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, vals);
+    const [ins] = await pool.query(`INSERT INTO events (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, vals);
+
+    // Pengingat: dari body.reminders ([{minutes_before, channel}]) atau default DEFAULT_REMINDERS
+    const reminders = Array.isArray(body.reminders) ? body.reminders : defaultReminders();
+    for (const r of reminders.slice(0, 10)) {
+      const m = parseInt(r.minutes_before, 10);
+      if (!Number.isFinite(m) || m < 0 || m > 40320) continue;
+      await pool.query('INSERT IGNORE INTO event_reminders (event_id, minutes_before, channel, created_by) VALUES (?, ?, ?, ?)', [
+        ins.insertId, m, r.channel === 'popup' ? 'popup' : 'email', session.id,
+      ]);
+    }
 
     return NextResponse.json({ success: true, data: { public_id: publicId } }, { status: 201 });
   } catch (err) {

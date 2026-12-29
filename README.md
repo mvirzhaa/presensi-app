@@ -27,6 +27,54 @@ bertanda tangan, pengaturan lokasi per event, dan dukungan dua bahasa
   ID/EN di setiap halaman (pilihan bahasa disimpan otomatis di perangkat
   pengguna).
 
+## 🆕 Kalender, Undangan Email & Pengingat (upgrade)
+
+Tampilan & alur kerja seperti **Google Calendar**:
+
+- **Halaman Kalender** `/admin/calendar` (menu 📅 Kalender) dengan tampilan **Hari, Minggu, Bulan, Agenda**,
+  kalender mini, pencarian, filter "Event saya / Undangan & lainnya", dan pintasan keyboard
+  (`T` hari ini, `D/W/M/A` ganti tampilan, `J/K` maju/mundur, `C` buat).
+- **Buat event langsung di kalender**: klik tanggal, atau **klik-seret** di grid jam untuk memilih rentang waktu.
+  Form cepat berisi judul, waktu, lokasi/online, PIC, deskripsi, **tamu (email)**, **pengingat**, dan **warna**.
+- **Pindah jadwal dengan drag & drop** (bulan/minggu/hari). Jika ada tamu, muncul pertanyaan
+  "Kirim email pembaruan?" seperti di Google Calendar.
+- **Undangan berbasis email** (tanpa perlu integrasi UCL): email berisi **undangan kalender (.ics)** sehingga Gmail/Outlook
+  menampilkan kartu acara, plus tombol **Ya / Mungkin / Tidak**. Jawaban tamu (RSVP) tampil di kartu Undangan & popover kalender.
+  Perubahan jadwal mengirim **email pembaruan** (event di kalender tamu ikut berpindah), penghapusan bisa mengirim **email pembatalan**.
+- **Pengingat**: per event bisa beberapa pengingat — **Email** (dikirim otomatis ke pembuat + semua tamu ber-email, kecuali yang menolak)
+  atau **Notifikasi** (muncul di browser saat aplikasi terbuka). Event baru otomatis mendapat pengingat default 1 hari & 1 jam sebelumnya.
+- **Sinkron ke Google Calendar/HP**: tombol "Sinkron ke Google Calendar" memberi tautan feed iCal pribadi untuk dilanggani
+  (Google Calendar → Kalender lain → + → Dari URL). Tiap event juga punya tombol **+ Google Calendar** dan **Unduh .ics**.
+
+### Konfigurasi tambahan (`.env.local`)
+
+| Variabel | Keterangan |
+|---|---|
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | Server email pengirim. Gmail/Workspace: `smtp.gmail.com`, port `465`, `SMTP_SECURE=true`, `SMTP_PASS` = **App Password** |
+| `MAIL_FROM` | Nama & alamat pengirim, mis. `"Presensi UIKA <noreply@uika-bogor.ac.id>"` |
+| `APP_UTC_OFFSET` / `APP_TIMEZONE` | Zona waktu jam event (default `+07:00` / `Asia/Jakarta`) |
+| `DEFAULT_REMINDERS` | Pengingat default event baru, menit dipisah koma (default `1440,60`) |
+| `REMINDER_WORKER` | `on` (default): pengingat dicek otomatis tiap 60 detik oleh server. `off` bila memakai cron eksternal |
+| `CRON_SECRET` | Kunci endpoint `GET /api/cron/reminders` (header `X-Cron-Secret`) untuk cron eksternal |
+| `NEXT_PUBLIC_BASE_URL` | **Wajib benar** — dipakai untuk tautan RSVP, .ics, dan feed di dalam email |
+
+Tanpa SMTP, aplikasi tetap berjalan; undangan email ditandai **Gagal** (bisa "Kirim ulang" setelah SMTP diisi)
+dan pengingat email tidak dikirim. Bila integrasi UCL aktif tetapi SMTP kosong, undangan email diteruskan ke UCL seperti sebelumnya.
+
+### Database
+
+Tabel/kolom baru (`event_reminders`, `reminder_logs`, kolom RSVP di `event_invites`, `events.color`, `events.ics_sequence`,
+`users.calendar_token`) dibuat **otomatis** saat aplikasi pertama kali terhubung ke DB. Versi manualnya ada di
+`migrasi_kalender.sql` (teruji pada dump `presensi_db_20261229.sql`).
+
+### Cron eksternal (opsional)
+
+Jika aplikasi dijalankan lebih dari satu instance, set `REMINDER_WORKER=off` dan jadwalkan:
+
+```bash
+* * * * * curl -fsS -H "X-Cron-Secret: $CRON_SECRET" https://u-talent.uika-bogor.ac.id/presensi/api/cron/reminders >/dev/null
+```
+
 ## Struktur Database
 
 Lihat `schema.sql`. Dua tabel utama: `events` (kini dengan kolom

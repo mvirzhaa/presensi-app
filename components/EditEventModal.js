@@ -17,6 +17,8 @@ export default function EditEventModal({
   const t = dict?.adminList || {};
   const isSuperAdmin = currentUser?.role === 'superadmin';
 
+  // kirim email pembaruan jadwal (+ .ics baru) ke tamu undangan bila tanggal/jam/lokasi berubah
+  const [notifyInvitees, setNotifyInvitees] = useState(true);
   const [form, setForm] = useState({
     nama_event: '',
     tanggal_event: '',
@@ -99,6 +101,7 @@ export default function EditEventModal({
         target_longitude: form.target_longitude || null,
         radius_meters: Number(form.radius_meters) || 50,
         ...detailPayload(form),
+        notify_invitees: !!notifyInvitees,
       };
 
       if (isSuperAdmin) {
@@ -316,7 +319,11 @@ export default function EditEventModal({
         </form>
 
         {/* Modal Footer */}
-        <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5">
+        <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5 flex-wrap">
+          <label className="mr-auto flex items-center gap-2 text-xs text-slate-600" title="Hanya terkirim jika tanggal, jam, lokasi, atau judul berubah">
+            <input type="checkbox" checked={notifyInvitees} onChange={(e) => setNotifyInvitees(e.target.checked)} />
+            Kirim email pembaruan ke tamu undangan (jika jadwal berubah)
+          </label>
           <button
             type="button"
             onClick={onClose}

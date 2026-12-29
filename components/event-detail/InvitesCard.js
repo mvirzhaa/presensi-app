@@ -11,6 +11,12 @@ const STATUS = {
   failed: { label: 'Gagal', cls: 'bg-red-50 text-red-700 border-red-200' },
 };
 const KIND = { user: 'Pengguna', group: 'Grup', email: 'Email' };
+const RSVP = {
+  accepted: { label: 'Hadir', cls: 'bg-emerald-600 text-white' },
+  tentative: { label: 'Mungkin', cls: 'bg-amber-500 text-white' },
+  declined: { label: 'Tidak hadir', cls: 'bg-red-600 text-white' },
+  needs_action: { label: 'Belum menjawab', cls: 'bg-slate-100 text-slate-500' },
+};
 
 // Undangan: pengguna UCL (mahasiswa/dosen/staf), grup UCL, atau email bebas.
 // Pengiriman email + push notification ke UCL Mobile dilakukan UCL.
@@ -24,6 +30,7 @@ export default function InvitesCard({ id, canEdit }) {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null); // {type:'ok'|'err', text}
+  const [uclOff, setUclOff] = useState(false); // integrasi UCL belum diatur -> hanya undangan email
   const timer = useRef(null);
 
   const load = useCallback(async () => {
@@ -51,7 +58,9 @@ export default function InvitesCard({ id, canEdit }) {
         ]);
         setGroups(g.success ? g.data || [] : []);
         setUsers(u.success ? u.data || [] : []);
-        if (!g.success && !u.success && (g.message || u.message)) setMsg({ type: 'err', text: g.message || u.message });
+        const m = g.message || u.message || '';
+        if (!g.success && /dikonfigurasi/i.test(m)) setUclOff(true);
+        else if (!g.success && !u.success && m) setMsg({ type: 'err', text: m });
       } catch {
         /* abaikan */
       }
@@ -63,9 +72,11 @@ export default function InvitesCard({ id, canEdit }) {
   const add = (item) => !has(item.kind, item.ref) && setPicked((p) => [...p, item]);
 
   function addEmail() {
-    const e = email.trim().toLowerCase();
-    if (!EMAIL_RE.test(e)) return setMsg({ type: 'err', text: 'Format email tidak valid' });
-    add({ kind: 'email', ref: e, label: e, email: e });
+    const list = email.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const bad = list.find((x) => !EMAIL_RE.test(x));
+    if (!list.length || bad) return setMsg({ type: 'err', text: `Format email tidak valid${bad ? `: ${bad}` : ''}` });
+    const fresh = list.filter((x) => !has('email', x)).map((x) => ({ kind: 'email', ref: x, label: x, email: x }));
+    setPicked((p) => [...p, ...fresh]);
     setEmail('');
     setMsg(null);
   }
@@ -123,18 +134,21 @@ export default function InvitesCard({ id, canEdit }) {
       <div>
         <h2 className="font-semibold text-slate-800">Undangan</h2>
         <p className="text-xs text-slate-500">
-          Undangan dikirim lewat email dan notifikasi push ke aplikasi UCL Mobile. Peserta yang diundang juga dapat melihat kegiatan ini di akunnya.
+          Tamu email menerima undangan kalender (.ics) yang bisa langsung ditambahkan ke Google Calendar/Outlook, lengkap dengan tombol konfirmasi kehadiran.
+          Pengguna/grup UCL diundang lewat email + notifikasi UCL Mobile. Peserta yang diundang juga dapat melihat kegiatan ini di akunnya.
         </p>
       </div>
 
       {canEdit && (
         <div className="space-y-3">
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Cari nama / NPM / NIP / grup…"
-            className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
-          />
+          {!uclOff && (
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Cari nama / NPM / NIP / grup…"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
+            />
+          )}
           {(groups.length > 0 || users.length > 0) && (
             <div className="max-h-56 overflow-auto border border-slate-100 rounded-lg divide-y divide-slate-100 text-sm">
               {groups.map((g) => (
@@ -156,7 +170,7 @@ export default function InvitesCard({ id, canEdit }) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addEmail())}
-              placeholder="Atau tambahkan email (tamu luar)"
+              placeholder={uclOff ? 'Email tamu (pisahkan koma untuk banyak email)' : 'Atau tambahkan email (tamu luar)'}
               className="flex-1 border border-slate-200 rounded-lg px-3 py-2 text-sm"
             />
             <button type="button" onClick={addEmail} className="px-3 py-2 text-sm rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100">
@@ -189,6 +203,19 @@ export default function InvitesCard({ id, canEdit }) {
 
       {msg && <p className={`text-sm ${msg.type === 'ok' ? 'text-emerald-600' : 'text-red-600'}`}>{msg.text}</p>}
 
+      {invites.length > 0 && (
+        <div className="flex flex-wrap gap-2 text-xs">
+          {['accepted', 'tentative', 'declined', 'needs_action'].map((k) => {
+            const n = invites.filter((i) => (i.rsvp_status || 'needs_action') === k).length;
+            return (
+              <span key={k} className={`px-2.5 py-1 rounded-full ${RSVP[k].cls}`}>
+                {RSVP[k].label}: {n}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
       {invites.length === 0 ? (
         <p className="text-sm text-slate-400">Belum ada undangan.</p>
       ) : (
@@ -202,7 +229,12 @@ export default function InvitesCard({ id, canEdit }) {
                   <span className="font-medium text-slate-700">{i.label || i.ref}</span>
                 </span>
                 <span className="flex items-center gap-2 shrink-0">
-                  <span className={`px-2 py-0.5 rounded-full border text-xs ${st.cls}`}>{st.label}</span>
+                  {i.kind !== 'group' && (
+                    <span className={`px-2 py-0.5 rounded-full text-xs ${(RSVP[i.rsvp_status] || RSVP.needs_action).cls}`}>
+                      {(RSVP[i.rsvp_status] || RSVP.needs_action).label}
+                    </span>
+                  )}
+                  <span title={i.last_error || ''} className={`px-2 py-0.5 rounded-full border text-xs ${st.cls}`}>{st.label}</span>
                   {canEdit && (
                     <button type="button" onClick={() => remove(i.id)} className="text-slate-400 hover:text-red-600" title="Hapus undangan">
                       🗑️
